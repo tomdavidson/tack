@@ -189,12 +189,16 @@ glob, which any process that can write to the Nix store could match. sudo
 and `/usr/sbin/apparmor_parser` come from the host on purpose: setuid sudo
 cannot come from the Nix store, and the parser must match the host kernel.
 
-Commands: `check [--quiet]` (no root, used by `enterShell`), `install`,
+Commands: `check [--quiet]` (no root), `ensure [--quiet]` (used by `enterShell`;
+installs when bwrap is blocked and a terminal is attached), `install`,
 `prune` (drop profiles whose bwrap was garbage-collected), `uninstall`,
 `path` (print the profiled bwrap).
 
 Re-run `install` whenever bubblewrap updates and its store path changes;
-`enterShell` reports the failure. Because bwrap comes from the consumer's
+`enterShell` prompts for it, or only reports it when
+`vars.bwrap.apparmor_auto_install` is `false` or
+`BWRAP_APPARMOR_NO_INSTALL=1` is set. `install` runs `sudo -k`, so it
+always asks for the password. Because bwrap comes from the consumer's
 own pinned nixpkgs, the profile and the executed binary stay in lockstep
 with `devenv.lock`.
 

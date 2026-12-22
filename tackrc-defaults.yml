@@ -108,6 +108,9 @@ vars:
   # bwrap sandbox vars: consumed by configs/devenv.
   # enabled: render bwrap-run wrappers and add pkgs.bubblewrap/apparmor-utils.
   # tools: which commands get an `exec bwrap-run <tool>` devenv script.
+  # apparmor_auto_install: enterShell runs `bwrap-apparmor ensure`, which
+  #   installs the AppArmor profile (sudo prompt) when bwrap is blocked and
+  #   a terminal is attached. false: enterShell only reports.
   #
   # dev_root_depth: render env.BWRAP_DEV_ROOT as N directories above the
   #   repo (computed from config.devenv.root, so the committed devenv.nix
@@ -120,6 +123,7 @@ vars:
   #   Ignored when dev_root_depth is set.
   bwrap:
     enabled: true
+    apparmor_auto_install: true
     # dev_root_depth: 2
     # dev_root: /home/me/Projects
     tools:

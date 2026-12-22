@@ -13,7 +13,11 @@
 #
 # Commands:
 #   check [--quiet]   report whether bwrap works; exit 1 if blocked.
-#                     Never needs root. Used by devenv enterShell.
+#                     Never needs root.
+#   ensure [--quiet]  check, then install when bwrap is blocked and a
+#                     terminal can take the sudo prompt. Always exits 0.
+#                     BWRAP_APPARMOR_NO_INSTALL=1 limits it to reporting.
+#                     Used by devenv enterShell.
 #   install           one-time sudo: write /etc/apparmor.d/bwrap-run-<hash>,
 #                     load it, re-test. Skipped when bwrap already works.
 #   prune             remove profiles whose bwrap path no longer exists
@@ -22,7 +26,7 @@
 #   path              print the bwrap path this helper was built for.
 #
 # The profile must be re-installed whenever bubblewrap updates and its store
-# path changes. `check` in enterShell tells you when that happens.
+# path changes. `ensure` in enterShell prompts for it when that happens.
 #
 # sudo and apparmor_parser are used from the host on purpose: setuid sudo
 # cannot come from the Nix store, and the parser must match the host
@@ -101,10 +105,32 @@ profile $NAME $BWRAP flags=(unconfined) {
 }
 EOF
   printf '%s: installing %s for %s (sudo)\n' "$progname" "$FILE" "$BWRAP" >&2
-  sudo install -m 0644 -o root -g root "$tmp" "$FILE"
-  sudo "$PARSER" -r "$FILE"
+  # One sudo call for both steps; -k ignores any cached credential, so the
+  # change to /etc is always confirmed with a password prompt.
+  # shellcheck disable=SC2016
+  sudo -k sh -c 'install -m 0644 -o root -g root "$1" "$2" && "$3" -r "$2"' \
+    sh "$tmp" "$FILE" "$PARSER"
   works || die "profile loaded but bwrap still fails; check: journalctl -k | grep -i apparmor"
   say "ok"
+}
+
+# ensure: install when blocked, but only where a sudo prompt can be answered.
+# Runs from devenv enterShell, so it never fails: a broken or declined
+# install must not break the shell.
+cmd_ensure() {
+  if ! restricted || works; then
+    return 0
+  fi
+  # sudo prompts on the controlling terminal. Without one (editor direnv
+  # integrations, CI) only report, exactly like check.
+  # BWRAP_APPARMOR_NO_INSTALL=1 is the per-user opt-out.
+  if [ "${BWRAP_APPARMOR_NO_INSTALL:-0}" = "1" ] || ! { : > /dev/tty; } 2> /dev/null; then
+    printf '%s: bwrap blocked by AppArmor. Run: bwrap-apparmor install\n' "$progname" >&2
+    return 0
+  fi
+  # Child process, so a declined sudo or a die cannot abort the caller.
+  bash "$0" install || printf '%s: install did not complete; sandboxed tools will not run until it does\n' "$progname" >&2
+  return 0
 }
 
 cmd_prune() {
@@ -131,10 +157,11 @@ cmd_uninstall() {
 case "${1:-check}" in
   check) cmd_check ;;
   install) cmd_install ;;
+  ensure) cmd_ensure ;;
   prune) cmd_prune ;;
   uninstall) cmd_uninstall ;;
   path) echo "$BWRAP" ;;
   *)
-    die "usage: bwrap-apparmor {check [--quiet]|install|prune|uninstall|path}"
+    die "usage: bwrap-apparmor {check [--quiet]|ensure [--quiet]|install|prune|uninstall|path}"
     ;;
 esac
