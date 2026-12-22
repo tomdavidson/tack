@@ -70,7 +70,7 @@ To prevent Renovate from fighting `tack` over root `package.json` while still up
    ```
 3. **Result**:
    - When Renovate scans the consumer's root `package.json`, it skips `"catalog:"` and `"workspace:*"` entries (because `pnpm-workspace.yaml` is ignored). Those tools only update when `.tack` bumps.
-   - If the consumer adds their own dependency with a real semver range to root `package.json` (e.g., `"zod": "^4.0.0"`), root `Cargo.toml`, root `pyproject.toml`, root `composer.json`, or any Moon project (`apps/*`, `packages/*`, `plugins/*`, `services/*`, `crates/*`, `website`), Renovate updates it normally.
+   - If the consumer adds their own dependency with a real semver range to root `package.json` (e.g., `"zod": "^4.0.0"`), root `Cargo.toml`, root `pyproject.toml`, root `composer.json`, or any Moon project (`apps/*`, `packages/*`, `images/*`, `plugins/*`, `services/*`, `crates/*`, `website`), Renovate updates it normally.
 
 ### Nuance C: Keeping `.tack` Updated (`git-submodules`)
 

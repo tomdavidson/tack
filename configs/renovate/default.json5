@@ -8,7 +8,7 @@
 //   1. Tooling (.prototools, dprint.json, pnpm-workspace.yaml catalog, .github/workflows)
 //      is owned by tack and updated ONLY when the .tack git submodule bumps.
 //   2. Consumer dependencies in root `package.json`, `Cargo.toml`, `composer.json`,
-//      `pyproject.toml`, and all Moon projects (`apps/*`, `packages/*`, etc.)
+//      `pyproject.toml`, and all Moon projects (`apps/*`, `packages/*`, `images/*`, etc.)
 //      that hold real version ranges (not `catalog:` or `workspace:*`) ARE
 //      updated by Renovate.
 {
