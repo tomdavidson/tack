@@ -43,6 +43,15 @@ Session.vim
 !.env.sample
 !.env.*.example
 
+# ---- Local overrides ----
+# Machine- or user-specific files (local.nix, settings.local.yml, hosts.local).
+# Commit an example next to them to document the shape.
+local.*
+*.local
+*.local.*
+!local.example.*
+!*.local.example
+
 # ---- Logs / temp ----
 *.log
 logs/
