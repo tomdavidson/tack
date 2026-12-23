@@ -173,6 +173,8 @@ require_proto() {
   printf '[tack] Install proto:\n' >&2
   printf '[tack]   curl -fsSL https://moonrepo.dev/install/proto.sh | bash\n' >&2
   printf '[tack] then open a new shell, or for this session:\n' >&2
+  # Literal text for the user to paste; nothing should expand here.
+  # shellcheck disable=SC2016
   printf '[tack]   export PATH="${PROTO_HOME:-$HOME/.proto}/bin:$PATH"\n' >&2
   printf '[tack] Docs: https://moonrepo.dev/docs/proto/install\n' >&2
   exit 1
