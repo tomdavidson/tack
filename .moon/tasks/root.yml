@@ -52,16 +52,29 @@ tasks:
       affectedFiles: true
 
   lint-sh:
-    script: shellcheck **/*.sh
+    # Tracked and untracked scripts at any depth; git-ignored local scripts
+    # only warn. See .moon/scripts/lint-sh.sh.
+    command: "bash"
+    args:
+      - "$workspaceRoot/.moon/scripts/lint-sh.sh"
     checks:
       - check: "fingerprint"
         script: "shellcheck --version"
         hash: "stdout"
     inputs:
       - "**/*.sh"
+      - "/.moon/scripts/lint-sh.sh"
     options:
       runFromWorkspaceRoot: true
-      affectedFiles: args
+
+  # Applies shellcheck's automatic fixes (`-f diff` piped to `git apply`).
+  # Exits 0 when findings remain; `lint-sh` reports those.
+  lint-sh-fix:
+    extends: "lint-sh"
+    args: ["--fix"]
+    options:
+      cache: false
+      runInCI: false
 
   # `git push` inside the devenv shell runs `moon run root:tidy -- push`
   # (scripts.git shim). Mutates only: fix, stage, roll-up, merge trunk, push.
@@ -98,6 +111,7 @@ tasks:
   lint-fix:
     command: "noop"
     deps:
-      - "~:lint-sh"
+      - "~:lint-sh-fix"
     options:
+      cache: false
       runInCI: false

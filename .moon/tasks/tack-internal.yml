@@ -40,6 +40,7 @@ tasks:
       - ".moon/tack.yml"
       - ".moon/*.yml"
       - ".moon/tasks/**/*"
+      - ".moon/scripts/**/*"
       - ".moon/templates/**/*"
       - "package.json"
       - "pnpm-lock.yaml"

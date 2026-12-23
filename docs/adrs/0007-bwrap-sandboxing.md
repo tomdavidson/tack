@@ -66,8 +66,12 @@ PATH, so per-tool wrappers do not cover moon tasks.
 4. The AppArmor profile is managed by `bwrap-apparmor`, which binds the
    profile to the exact bwrap path it resolves on PATH. One
    `sudo bwrap-apparmor install` per machine; re-run when bubblewrap
-   updates change the store path. `enterShell` checks state and never
-   runs sudo itself.
+   updates change the store path. `enterShell` runs `bwrap-apparmor ensure`,
+   which installs the profile when bwrap is blocked and a terminal is
+   attached. It always prompts for sudo, never reuses a cached
+   credential, and never fails the shell.
+   `vars.bwrap.apparmor_auto_install: false` or
+   `BWRAP_APPARMOR_NO_INSTALL=1` limits it to reporting.
 
 5. Writable surface is minimized to the repo root plus a shared dev root
    (`~/dev` by default) that also holds the package caches. Keeping the

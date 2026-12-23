@@ -73,7 +73,7 @@ require_bwrap() {
   assert_success
   run grep -F "apparmor-utils" "$TARGET/devenv.nix"
   assert_success
-  run grep -F "bwrap-apparmor check --quiet" "$TARGET/devenv.nix"
+  run grep -F "bwrap-apparmor ensure --quiet" "$TARGET/devenv.nix"
   assert_success
 }
 

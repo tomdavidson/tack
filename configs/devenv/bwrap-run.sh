@@ -422,8 +422,15 @@ $repo_root"
   fi
   if [ -d "$cargo_home_host" ]; then
     args+=(--ro-bind "$cargo_home_host" "$cargo_home_host")
-    args+=(--bind "$cache_root/cargo/registry" "$cargo_home_host/registry")
-    args+=(--bind "$cache_root/cargo/git" "$cargo_home_host/git")
+    # bwrap cannot create a mount point inside the read-only bind above, so
+    # the targets must exist on the host first. A cargo home that has never
+    # downloaded a crate has neither.
+    for sub in registry git; do
+      mkdir -p "$cargo_home_host/$sub" 2> /dev/null || true
+      if [ -d "$cargo_home_host/$sub" ]; then
+        args+=(--bind "$cache_root/cargo/$sub" "$cargo_home_host/$sub")
+      fi
+    done
   fi
   if [ -d "$rustup_home_host" ]; then
     args+=(--ro-bind "$rustup_home_host" "$rustup_home_host")

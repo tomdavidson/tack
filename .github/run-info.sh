@@ -18,6 +18,8 @@ timing() {
   echo "=== Workflow Run: $run_id ==="
   echo ""
 
+  # The jq program is single-quoted on purpose: $dur is a jq variable.
+  # shellcheck disable=SC2016
   gh run view "$run_id" --json jobs --jq '
     .jobs | sort_by(.startedAt) | .[] |
     "── \(.name) (\(.conclusion // "running")) ──",
@@ -53,9 +55,7 @@ logs() {
 
   echo "Downloading logs for run $run_id..." >&2
 
-  gh run view "$run_id" --log > "$outfile" 2>&1
-
-  if [[ $? -eq 0 ]]; then
+  if gh run view "$run_id" --log > "$outfile" 2>&1; then
     echo "Saved to $outfile ($(wc -l < "$outfile") lines)" >&2
     echo "" >&2
     echo "Quick search tips:" >&2

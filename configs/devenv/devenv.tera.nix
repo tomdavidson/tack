@@ -100,9 +100,16 @@ in {
   enterShell = ''
     echo "devenv ready"
 {% if vars.bwrap.enabled | default(value=true) %}
+{% if vars.bwrap.apparmor_auto_install | default(value=true) %}
+    # Install the AppArmor profile for the bwrap binary when it is missing
+    # and a terminal can take the sudo prompt; otherwise only report.
+    # Report only: vars.bwrap.apparmor_auto_install = false.
+    command -v bwrap-apparmor >/dev/null 2>&1 && bwrap-apparmor ensure --quiet || true
+{% else %}
     # Report (never fix) AppArmor state for the bwrap binary. Install with:
     #   bwrap-apparmor install
     command -v bwrap-apparmor >/dev/null 2>&1 && bwrap-apparmor check --quiet || true
+{% endif %}
 {% endif %}
   '';
 
