@@ -1,0 +1,70 @@
+# .moon/tasks/openwrt-common.yml
+# Delivered by configs/openwrt (tack-owned: re-running tack overwrites it).
+# See docs/adrs/0010-moon-task-organization.md.
+#
+# Inherited by every project tagged "openwrt", whatever its layer.
+# Scope files refine it at order 20 (same pattern as drupal-common.yml and
+# drupal-app.yml):
+#
+#   openwrt-common.yml    tags: openwrt                         lint (uci, secrets)
+#   openwrt-config.yml    openwrt + layer "configuration"       pull, plan, sync
+#   openwrt-image.yml     openwrt + layer "application"         build
+#   openwrt-package.yml   openwrt + layer "library"             build, test-unit
+#
+# The image and package files do not exist yet. A config-only project sets
+# `layer: configuration` and so never inherits the image or package build
+# tasks; nothing has to be excluded by hand.
+#
+# `fmt`, `fmt-check`, `typecheck`, `test-unit`, `test`, `fix`, `verify` and
+# `vf` come from .moon/tasks/common.yml (no-op stubs and wrappers).
+
+$schema: "https://moonrepo.dev/schemas/tasks.json"
+
+inheritedBy:
+  tags: ["openwrt"]
+  order: 10
+
+fileGroups:
+  # UCI config files, relative to the project root.
+  configs:
+    - "etc/config/**/*"
+
+tasks:
+  # Syntax-check every file in <project>/etc/config with `uci` from an
+  # OpenWrt rootfs container (needs podman or docker on the host).
+  # The image is set here so that changing it invalidates the cache.
+  lint-uci:
+    command: "bash"
+    args:
+      - "$workspaceRoot/.moon/scripts/uci-check.sh"
+      - "etc/config"
+    toolchains: ["system"]
+    env:
+      OPENWRT_IMAGE: "ghcr.io/openwrt/rootfs:x86-64-openwrt-25.12"
+    inputs:
+      - "@group(configs)"
+      - "/.moon/scripts/uci-check.sh"
+    options:
+      runInCI: true
+
+  # Fail when a secret UCI option (WiFi key, WireGuard private key) holds a
+  # real value instead of the placeholder. Local only; never contacts the
+  # router. Fix with: bash <workspace>/.moon/scripts/openwrt-sync.sh redact
+  # (run from the project folder).
+  lint-secrets:
+    command: "bash"
+    args:
+      - "$workspaceRoot/.moon/scripts/openwrt-sync.sh"
+      - "check"
+    toolchains: ["system"]
+    options:
+      cache: false
+      runInCI: true
+
+  lint:
+    command: "noop"
+    deps:
+      - "~:lint-uci"
+      - "~:lint-secrets"
+    options:
+      runInCI: true

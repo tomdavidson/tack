@@ -1,0 +1,43 @@
+# configs/openwrt/tack.yml
+# OpenWrt router repositories: UCI config linting today; image and package
+# build tasks are planned as separate scope files (ADR-0010).
+#
+# Consumer usage in tackrc.yml:
+#
+#   pkgs:
+#     - configs/common
+#     - configs/devenv
+#     - .moon
+#     - configs/openwrt
+#
+# Each router project opts in from its moon.yml:
+#
+#   layer: "configuration"
+#   tags: ["openwrt"]
+#
+# Host requirement: podman or docker. lint-uci runs `uci` from an OpenWrt
+# rootfs container; nothing is installed on the router.
+#
+# MOON TASKS AND SCRIPTS (ADR-0010)
+# ---------------------------------
+# .moon/tasks/openwrt-common.yml -> .moon/tasks/openwrt-common.yml  (tack-owned; tags: openwrt)
+# .moon/tasks/openwrt-config.yml -> .moon/tasks/openwrt-config.yml  (tack-owned; openwrt + configuration)
+# .moon/scripts/uci-check.sh     -> .moon/scripts/uci-check.sh      (linked, like lint-sh.sh)
+# .moon/scripts/openwrt-sync.sh  -> .moon/scripts/openwrt-sync.sh   (linked; pull, plan and sync, rsync over SSH)
+
+files:
+  .moon/tasks/openwrt-common.yml:
+    target: .moon/tasks/openwrt-common.yml
+  .moon/tasks/openwrt-config.yml:
+    target: .moon/tasks/openwrt-config.yml
+  .moon/scripts/uci-check.sh:
+    target: .moon/scripts/uci-check.sh
+  .moon/scripts/openwrt-sync.sh:
+    target: .moon/scripts/openwrt-sync.sh
+
+# moon's InheritedTasksManager lstat-walks .moon/tasks and skips symlinks,
+# so task files must be real files (see .moon/tack.yml). Scripts are linked,
+# the same way the .moon package delivers lint-sh.sh. First match wins.
+mode:
+  - link: ".moon/scripts/**"
+  - copy: ".moon/**"

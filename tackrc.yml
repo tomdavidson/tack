@@ -27,6 +27,7 @@ overrides:
   #   nix           tack uses nixfmt in its own dprint.json and devenv tasks
   #   go            this repository does not use Go
   #   tofu          this repository does not use OpenTofu
+  #   openwrt       this repository has no OpenWrt projects
   configs/devcontainer:
     exclude: ["**"]
   configs/python:
@@ -42,6 +43,8 @@ overrides:
   configs/go:
     exclude: ["**"]
   configs/tofu:
+    exclude: ["**"]
+  configs/openwrt:
     exclude: ["**"]
   configs/web:
     exclude: ["**"]
