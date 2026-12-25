@@ -12,7 +12,9 @@
 #           local edits are never overwritten. Review with `git diff`.
 #   plan    dry run of sync, the copy step of apply: itemized list of what
 #           would change. Writes
-#           nothing. Warns when the router changed since the last pull.
+#           nothing to the router. Fails, after showing the list, when
+#           apply would refuse: the router changed since the last pull, or
+#           there is no record of a pull.
 #   sync    repo -> router. Refuses when the router changed since the last
 #           pull (LuCI, uci, apk); pull and merge first.
 #   redact  local only: replace secret values in the working tree with the
@@ -53,7 +55,13 @@
 # once per run; key-based login asks never.
 #
 # Environment:
-#   OPENWRT_HOST            required for pull/plan/sync, e.g. root@192.168.1.1
+#   OPENWRT_HOST            optional, e.g. root@192.168.1.1. Supplies the SSH
+#                           user (default root) and a last-resort address;
+#                           see "Where the router is" below
+#   OPENWRT_HOST_STATE      file holding the router's current address,
+#                           default .openwrt-host (keep it out of git)
+#   OPENWRT_IFACE           interface in <root>/config/network whose address
+#                           is the router's intended address, default lan
 #   OPENWRT_SYNC_ROOT       managed folder, default etc
 #   OPENWRT_SYNC_STATE      state file, default .openwrt-sync-state
 #   OPENWRT_BACKUP_DIR      router-side backup root, default /root/sync-backup
@@ -105,7 +113,10 @@ tmp="$(mktemp -d)"
 
 # One SSH connection per run, shared by every ssh and rsync call, so a
 # password is asked for at most once. The connection is closed on exit.
-ssh_opts=(-o ControlMaster=auto -o "ControlPath=$tmp/ssh-%C" -o ControlPersist=60)
+# accept-new: a router that moved to a new address is not in known_hosts
+# under it yet. An unknown key is stored; a changed key is still refused.
+ssh_opts=(-o ControlMaster=auto -o "ControlPath=$tmp/ssh-%C" -o ControlPersist=60
+  -o StrictHostKeyChecking=accept-new)
 export RSYNC_RSH="ssh ${ssh_opts[*]}"
 
 cleanup() {
@@ -234,14 +245,93 @@ if [[ $mode == redact || $mode == check ]]; then
   exit "$rc"
 fi
 
-if [[ -z $host ]]; then
-  printf 'openwrt-sync: OPENWRT_HOST is not set (for example root@192.168.1.1)\n' >&2
-  exit 1
-fi
-
 if [[ ! -d $root ]]; then
   printf 'openwrt-sync: no %s folder in %s\n' "$root" "$PWD" >&2
   exit 1
+fi
+
+# Where the router is. Two sources, normally the same address:
+#   $host_state            current: the address the router last answered on
+#   $root/config/network   intended: the address the repo gives $cfg_iface
+# They differ only between editing the address in the repo and a confirmed
+# apply (openwrt-reload.sh then records the new one). Tried in that order,
+# then the address in OPENWRT_HOST; the first that answers is used and
+# recorded, so a missing or stale state file corrects itself.
+host_state="${OPENWRT_HOST_STATE:-.openwrt-host}"
+cfg_iface="${OPENWRT_IFACE:-lan}"
+
+ssh_user="root@"
+if [[ $host == *@* ]]; then
+  ssh_user="${host%@*}@"
+fi
+
+state_addr=""
+if [[ -s $host_state ]]; then
+  state_addr="$(head -n 1 "$host_state")"
+fi
+
+config_addr=""
+if [[ -f $root/config/network ]]; then
+  config_addr="$(
+    awk -v want="$cfg_iface" -v q="'" '
+      function unq(s, c) {
+        c = substr(s, 1, 1)
+        if (length(s) > 1 && (c == q || c == "\"")) {
+          return substr(s, 2, length(s) - 2)
+        }
+        return s
+      }
+      $1 == "config" {
+        on = (unq($2) == "interface" && unq($3) == want)
+        next
+      }
+      on && ($1 == "option" || $1 == "list") && unq($2) == "ipaddr" {
+        a = unq($3)
+        sub(/\/.*/, "", a)
+        print a
+        exit
+      }' "$root/config/network"
+  )"
+fi
+
+candidates=()
+seen=" "
+for a in "$state_addr" "$config_addr" "${host#*@}"; do
+  if [[ -n $a && $seen != *" $a "* ]]; then
+    candidates+=("$a")
+    seen+="$a "
+  fi
+done
+
+if [[ ${#candidates[@]} -eq 0 ]]; then
+  printf 'openwrt-sync: no router address: %s is missing, %s/config/network has no ipaddr for %s, and OPENWRT_HOST is not set\n' \
+    "$host_state" "$root" "$cfg_iface" >&2
+  exit 1
+fi
+
+found=""
+for a in "${candidates[@]}"; do
+  if ssh -n "${ssh_opts[@]}" -o ConnectTimeout=5 "$ssh_user$a" true 2>"$tmp/ssh-err"; then
+    found="$a"
+    break
+  fi
+  printf 'openwrt-sync: no answer from %s\n' "$a" >&2
+done
+
+if [[ -z $found ]]; then
+  printf 'openwrt-sync: cannot reach the router (tried: %s). Last error:\n' "${candidates[*]}" >&2
+  cat "$tmp/ssh-err" >&2
+  exit 1
+fi
+
+host="$ssh_user$found"
+if [[ $found != "$state_addr" ]]; then
+  printf '%s\n' "$found" >"$host_state"
+  printf 'openwrt-sync: router found at %s; recorded in %s\n' "$found" "$host_state"
+fi
+if [[ -n $config_addr && $found != "$config_addr" ]]; then
+  printf 'openwrt-sync: note: the router is at %s; the repo gives %s the address %s, which takes effect on apply\n' \
+    "$found" "$cfg_iface" "$config_addr"
 fi
 
 # Tracked files only; skip ones deleted from the working tree.
@@ -343,10 +433,17 @@ if [[ $mode == sync ]]; then
     printf 'openwrt-sync: the router changed since the last pull; pull and merge first:\n%s\n' "$changed" >&2
     exit 1
   fi
-elif [[ ! -f $state ]]; then
-  printf 'openwrt-sync: warning: no record of a pull; apply will refuse until you pull\n' >&2
-elif [[ -n $changed ]]; then
-  printf 'openwrt-sync: warning: the router changed since the last pull; apply will refuse:\n%s\n' "$changed" >&2
+fi
+
+# plan fails for the same reasons sync refuses, but only after the dry run,
+# so the list of differences is still shown.
+blocked=""
+if [[ $mode == plan ]]; then
+  if [[ ! -f $state ]]; then
+    blocked="no record of a pull ($state); run pull first"
+  elif [[ -n $changed ]]; then
+    blocked="the router changed since the last pull; pull and merge first:"$'\n'"$changed"
+  fi
 fi
 
 # Stage the managed files, then put the router's own secret values back in
@@ -386,6 +483,10 @@ printf '%s\n' "${files[@]}" | rsync "${opts[@]}" "$tmp/push/" "$host:/"
 
 if [[ $mode == plan ]]; then
   printf 'openwrt-sync: plan only, nothing was written to %s\n' "$host"
+  if [[ -n $blocked ]]; then
+    printf 'openwrt-sync: apply would refuse: %s\n' "$blocked" >&2
+    exit 1
+  fi
 else
   # Note the backup for openwrt-reload.sh, which restores the oldest copy of
   # each file when a reload is not confirmed.

@@ -32,7 +32,12 @@
 # before the deadline (renew the DHCP lease or reconnect the cable/WiFi).
 #
 # Environment:
-#   OPENWRT_HOST            required, for example root@192.168.1.1
+#   OPENWRT_HOST            optional, for example root@192.168.1.1. Supplies
+#                           the SSH user (default root); its address is used
+#                           only when the state file is missing
+#   OPENWRT_HOST_STATE      file holding the router's current address,
+#                           default .openwrt-host. Written by openwrt-sync.sh,
+#                           and here after a confirmed move to a new address
 #   OPENWRT_SYNC_ROOT       managed folder, default etc
 #   OPENWRT_BACKUP_DIR      router-side backup root, default /root/sync-backup
 #   OPENWRT_RELOAD_TIMEOUT  seconds before the router rolls back, default 180
@@ -46,6 +51,17 @@ timeout="${OPENWRT_RELOAD_TIMEOUT:-180}"
 reload_cmd="${OPENWRT_RELOAD_CMD:-reload_config}"
 pending="$backup_root/pending"
 
+# The router's current address: the state file openwrt-sync.sh keeps. apply
+# runs sync first, so the file is fresh by the time this script starts.
+host_state="${OPENWRT_HOST_STATE:-.openwrt-host}"
+if [[ -s $host_state ]]; then
+  ssh_user="root@"
+  if [[ $host == *@* ]]; then
+    ssh_user="${host%@*}@"
+  fi
+  host="$ssh_user$(head -n 1 "$host_state")"
+fi
+
 rollback=1
 for arg in "$@"; do
   case "$arg" in
@@ -58,7 +74,7 @@ for arg in "$@"; do
 done
 
 if [[ -z $host ]]; then
-  printf 'openwrt-reload: OPENWRT_HOST is not set (for example root@192.168.1.1)\n' >&2
+  printf 'openwrt-reload: no router address: %s is missing and OPENWRT_HOST is not set\n' "$host_state" >&2
   exit 1
 fi
 
@@ -71,7 +87,8 @@ tmp="$(mktemp -d)"
 
 # One shared SSH connection for the steps before the reload, so a password
 # is asked for once. The confirmation deliberately does not reuse it.
-ssh_opts=(-o ControlMaster=auto -o "ControlPath=$tmp/ssh-%C" -o ControlPersist=60)
+ssh_opts=(-o ControlMaster=auto -o "ControlPath=$tmp/ssh-%C" -o ControlPersist=60
+  -o StrictHostKeyChecking=accept-new)
 
 close_master() {
   ssh "${ssh_opts[@]}" -O exit "$host" 2>/dev/null || true
@@ -273,7 +290,8 @@ done
 if [[ $result == confirmed ]]; then
   printf 'openwrt-reload: confirmed on %s; the change stays\n' "$target"
   if [[ $target != "$cur_addr" ]]; then
-    printf 'openwrt-reload: set OPENWRT_HOST to %s%s in moon.yml\n' "$user" "$target"
+    printf '%s\n' "$target" >"$host_state"
+    printf 'openwrt-reload: recorded %s as the router address in %s\n' "$target" "$host_state"
   fi
   exit 0
 fi
