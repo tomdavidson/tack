@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # .moon/scripts/openwrt-sync.sh <pull|plan|sync|redact|check>
-# Delivered by configs/openwrt (moon: pull / plan / sync in
-# openwrt-config.yml, lint-secrets in openwrt-common.yml).
+# Delivered by configs/openwrt (moon: pull / plan / apply in
+# openwrt-config.yml, lint-secrets in openwrt-common.yml). The moon `apply`
+# task runs the `sync` mode here through openwrt-apply.sh, then reloads.
 #
 # Keep <project>/etc and the router's /etc in step, with rsync over SSH and
 # git as the place where changes from both ends meet. Run from the project
@@ -9,7 +10,8 @@
 #
 #   pull    router -> repo. Refuses when etc/ has uncommitted changes, so
 #           local edits are never overwritten. Review with `git diff`.
-#   plan    dry run of sync: itemized list of what would change. Writes
+#   plan    dry run of sync, the copy step of apply: itemized list of what
+#           would change. Writes
 #           nothing. Warns when the router changed since the last pull.
 #   sync    repo -> router. Refuses when the router changed since the last
 #           pull (LuCI, uci, apk); pull and merge first.
@@ -342,9 +344,9 @@ if [[ $mode == sync ]]; then
     exit 1
   fi
 elif [[ ! -f $state ]]; then
-  printf 'openwrt-sync: warning: no record of a pull; sync will refuse until you pull\n' >&2
+  printf 'openwrt-sync: warning: no record of a pull; apply will refuse until you pull\n' >&2
 elif [[ -n $changed ]]; then
-  printf 'openwrt-sync: warning: the router changed since the last pull; sync will refuse:\n%s\n' "$changed" >&2
+  printf 'openwrt-sync: warning: the router changed since the last pull; apply will refuse:\n%s\n' "$changed" >&2
 fi
 
 # Stage the managed files, then put the router's own secret values back in
@@ -376,7 +378,8 @@ opts=(--links --checksum --itemize-changes --no-implied-dirs --files-from=-)
 if [[ $mode == plan ]]; then
   opts+=(--dry-run)
 else
-  opts+=(--backup "--backup-dir=$backup_root/$(date -u +%Y%m%dT%H%M%SZ)")
+  backup_dir="$backup_root/$(date -u +%Y%m%dT%H%M%SZ)"
+  opts+=(--backup "--backup-dir=$backup_dir")
 fi
 
 printf '%s\n' "${files[@]}" | rsync "${opts[@]}" "$tmp/push/" "$host:/"
@@ -384,6 +387,10 @@ printf '%s\n' "${files[@]}" | rsync "${opts[@]}" "$tmp/push/" "$host:/"
 if [[ $mode == plan ]]; then
   printf 'openwrt-sync: plan only, nothing was written to %s\n' "$host"
 else
+  # Note the backup for openwrt-reload.sh, which restores the oldest copy of
+  # each file when a reload is not confirmed.
+  ssh -n "${ssh_opts[@]}" "$host" \
+    "if [ -d '$backup_dir' ]; then echo '$backup_dir' >>'$backup_root/pending'; fi"
   record_state
-  printf 'openwrt-sync: files copied to %s; no service was reloaded\n' "$host"
+  printf 'openwrt-sync: files copied to %s; nothing reloaded yet\n' "$host"
 fi

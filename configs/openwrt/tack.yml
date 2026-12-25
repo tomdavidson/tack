@@ -1,6 +1,7 @@
 # configs/openwrt/tack.yml
-# OpenWrt router repositories: UCI config linting today; image and package
-# build tasks are planned as separate scope files (ADR-0010).
+# OpenWrt router repositories: UCI config linting, and pull / plan / apply
+# for config-only router projects. Image and package build tasks are planned
+# as separate scope files (ADR-0010).
 #
 # Consumer usage in tackrc.yml:
 #
@@ -16,14 +17,26 @@
 #   tags: ["openwrt"]
 #
 # Host requirement: podman or docker. lint-uci runs `uci` from an OpenWrt
-# rootfs container; nothing is installed on the router.
+# rootfs container. pull, plan and apply need rsync and ssh on the host and
+# rsync on the router (`apk add rsync`).
+#
+# Config project tasks (openwrt-config.yml):
+#
+#   moon run <project>:pull    router -> repo
+#   moon run <project>:plan    dry run of apply
+#   moon run <project>:apply   repo -> router: copy, reload_config, and
+#                              restore the previous files when the router
+#                              cannot be reached afterwards
+#   moon run <project>:apply -- --no-rollback   same, without the restore timer
 #
 # MOON TASKS AND SCRIPTS (ADR-0010)
 # ---------------------------------
 # .moon/tasks/openwrt-common.yml -> .moon/tasks/openwrt-common.yml  (tack-owned; tags: openwrt)
 # .moon/tasks/openwrt-config.yml -> .moon/tasks/openwrt-config.yml  (tack-owned; openwrt + configuration)
 # .moon/scripts/uci-check.sh     -> .moon/scripts/uci-check.sh      (linked, like lint-sh.sh)
-# .moon/scripts/openwrt-sync.sh  -> .moon/scripts/openwrt-sync.sh   (linked; pull, plan and sync, rsync over SSH)
+# .moon/scripts/openwrt-sync.sh  -> .moon/scripts/openwrt-sync.sh   (linked; pull, plan and the copy step of apply, rsync over SSH)
+# .moon/scripts/openwrt-reload.sh -> .moon/scripts/openwrt-reload.sh (linked; the reload step of apply, with automatic rollback)
+# .moon/scripts/openwrt-apply.sh -> .moon/scripts/openwrt-apply.sh  (linked; apply = copy step, then reload step)
 
 files:
   .moon/tasks/openwrt-common.yml:
@@ -34,6 +47,10 @@ files:
     target: .moon/scripts/uci-check.sh
   .moon/scripts/openwrt-sync.sh:
     target: .moon/scripts/openwrt-sync.sh
+  .moon/scripts/openwrt-reload.sh:
+    target: .moon/scripts/openwrt-reload.sh
+  .moon/scripts/openwrt-apply.sh:
+    target: .moon/scripts/openwrt-apply.sh
 
 # moon's InheritedTasksManager lstat-walks .moon/tasks and skips symlinks,
 # so task files must be real files (see .moon/tack.yml). Scripts are linked,

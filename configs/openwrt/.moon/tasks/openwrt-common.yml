@@ -7,7 +7,7 @@
 # drupal-app.yml):
 #
 #   openwrt-common.yml    tags: openwrt                         lint (uci, secrets)
-#   openwrt-config.yml    openwrt + layer "configuration"       pull, plan, sync
+#   openwrt-config.yml    openwrt + layer "configuration"       pull, plan, apply
 #   openwrt-image.yml     openwrt + layer "application"         build
 #   openwrt-package.yml   openwrt + layer "library"             build, test-unit
 #
@@ -46,6 +46,8 @@ tasks:
       - "/.moon/scripts/uci-check.sh"
     options:
       runInCI: true
+      # Show the OK/FAIL lines even when run as a dependency of plan/sync.
+      outputStyle: "buffer"
 
   # Fail when a secret UCI option (WiFi key, WireGuard private key) holds a
   # real value instead of the placeholder. Local only; never contacts the
@@ -60,6 +62,7 @@ tasks:
     options:
       cache: false
       runInCI: true
+      outputStyle: "buffer"
 
   lint:
     command: "noop"

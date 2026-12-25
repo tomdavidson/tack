@@ -6,28 +6,39 @@
 # "configuration". order: 20 applies this file after openwrt-common.yml
 # (order: 10).
 #
-# `plan` is the ADR-0010 GitOps name for previewing a change. `pull` and
-# `sync` are domain-specific names (ADR-0010 would call the push `apply`).
+# `plan` and `apply` are the ADR-0010 GitOps names for previewing and
+# making a change. `pull` is a domain-specific name.
 #
 #   Router -> repo   moon run <project>:pull   (refuses over uncommitted edits)
-#   Preview a push   moon run <project>:plan   (rsync dry run)
-#   Repo -> router   moon run <project>:sync   (lint, drift check, rsync)
+#   Preview a push   moon run <project>:plan   (verify, rsync dry run)
+#   Repo -> router   moon run <project>:apply  (verify, drift check, rsync,
+#                                               reload_config, auto rollback)
+#   Same, no timer   moon run <project>:apply -- --no-rollback
+#
+# `plan` and `apply` both depend on `verify` (fmt-check, lint, typecheck,
+# test-unit), so a clean plan predicts what apply will accept.
 #
 # The managed set is every file git tracks under <project>/etc; ignored and
 # untracked files are never pulled or pushed. Changes made on the
 # router (LuCI, uci, apk) come in through `pull` and are reviewed and merged
-# in git. `sync` refuses when the router changed since the last pull.
+# in git. `apply` refuses when the router changed since the last pull.
 #
 # Secrets stay on the router: `pull` replaces secret UCI values (WiFi keys,
 # WireGuard private keys) with a placeholder, and `sync` puts the router's
-# own values back into the copy it pushes. The option list is
+# own values back into the copy it pushes (`sync` here and below is the
+# copy step inside `apply`). The option list is
 # OPENWRT_SECRET_OPTIONS; see .moon/scripts/openwrt-sync.sh.
 #
 # Each project sets env.OPENWRT_HOST in moon.yml, for example
 # root@192.168.1.1, and ignores /.openwrt-sync-state in git.
 #
-# `sync` copies files only. It never reloads or restarts a service; do
-# that on the router after checking the result (`fw4 check`, then reload).
+# `apply` runs .moon/scripts/openwrt-apply.sh: copy the files, arm a timer
+# on the router, run reload_config, then reconnect over a new SSH
+# connection. If it cannot log in before the timer ends, the router restores
+# the files it had before the copy. `--no-rollback` skips the timer. When
+# the copy replaced no file (new files only) there is nothing to restore,
+# and apply reloads without a timer and says so.
+# See .moon/scripts/openwrt-reload.sh.
 
 $schema: "https://moonrepo.dev/schemas/tasks.json"
 
@@ -53,18 +64,21 @@ tasks:
       - "$workspaceRoot/.moon/scripts/openwrt-sync.sh"
       - "plan"
     toolchains: ["system"]
+    deps:
+      - "~:verify"
     options:
       cache: false
       runInCI: false
 
-  sync:
+  # Copy, then reload with a timed rollback. Arguments after `--` are passed
+  # on: moon run <project>:apply -- --no-rollback
+  apply:
     command: "bash"
     args:
-      - "$workspaceRoot/.moon/scripts/openwrt-sync.sh"
-      - "sync"
+      - "$workspaceRoot/.moon/scripts/openwrt-apply.sh"
     toolchains: ["system"]
     deps:
-      - "~:lint"
+      - "~:verify"
     options:
       cache: false
       runInCI: false
