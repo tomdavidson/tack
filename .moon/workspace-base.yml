@@ -8,6 +8,7 @@ projects:
     - "packages/*"
     - "apps/*"
     - "images/*"
+    - "machines/*"
     - "website"
   sources:
     root: "."
