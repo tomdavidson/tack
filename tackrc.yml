@@ -28,6 +28,7 @@ overrides:
   #   go            this repository does not use Go
   #   tofu          this repository does not use OpenTofu
   #   openwrt       this repository has no OpenWrt projects
+  #   cloud-init    this repository manages no hosts
   configs/devcontainer:
     exclude: ["**"]
   configs/python:
@@ -43,6 +44,8 @@ overrides:
   configs/go:
     exclude: ["**"]
   configs/tofu:
+    exclude: ["**"]
+  configs/cloud-init:
     exclude: ["**"]
   configs/openwrt:
     exclude: ["**"]

@@ -1,0 +1,97 @@
+# .moon/tasks/cloud-init-config.yml
+# Delivered by configs/cloud-init (tack-owned: re-running tack overwrites it).
+# See docs/adrs/0010-moon-task-organization.md.
+#
+# Inherited by config projects that manage a host through cloud-init: tagged
+# "cloud-init" AND layer "configuration".
+#
+# `plan` and `apply` are the ADR-0010 GitOps names for previewing and making
+# a change.
+#
+#   Preview          moon run <project>:plan    (verify, compare with the host)
+#   Repo -> host     moon run <project>:apply   (verify, copy, install as root;
+#                                                cloud-init acts at next boot)
+#   Same, right now  moon run <project>:apply -- --now
+#
+# `plan` and `apply` both depend on `verify` (fmt-check, lint, typecheck,
+# test-unit), so a clean plan predicts what apply will accept.
+#
+# The managed set is <project>/cloud-init: user-data, meta-data, vendor-data
+# and network-config go to the NoCloud seed folder on the host, and
+# cloud.cfg.d/*.cfg goes to /etc/cloud/cloud.cfg.d. apply generates
+# instance-id from a hash of those files, so an edit makes cloud-init apply
+# user-data again and an unchanged tree does not. meta-data in the repo must
+# not set instance-id. See .moon/scripts/cloud-init-apply.sh.
+#
+# cloud-init applies configuration; it does not remove what an earlier run
+# created, and there is no rollback. The safety is before the change: the
+# schema check runs on the host before any file is replaced, and replaced
+# files are saved on the host under /var/lib/tack-cloud-init/backup.
+#
+# Each project sets env.CLOUD_INIT_HOST in moon.yml, for example tom@ox.
+# A non-root login needs sudo or su on the host; apply asks for that
+# password on the terminal, which is why it is an interactive task.
+
+$schema: "https://moonrepo.dev/schemas/tasks.json"
+
+inheritedBy:
+  tags: ["cloud-init"]
+  layers: ["configuration"]
+  order: 10
+
+fileGroups:
+  # cloud-init files, relative to the project root.
+  configs:
+    - "cloud-init/**/*"
+
+tasks:
+  # Local checks; never contacts the host. Runs `cloud-init schema` on
+  # user-data when cloud-init is installed on this machine. Otherwise the
+  # schema check happens on the host during apply.
+  lint-cloud-init:
+    command: "bash"
+    args:
+      - "$workspaceRoot/.moon/scripts/cloud-init-apply.sh"
+      - "lint"
+    toolchains: ["system"]
+    inputs:
+      - "@group(configs)"
+      - "/.moon/scripts/cloud-init-apply.sh"
+    options:
+      runInCI: true
+      # Show the messages even when run as a dependency of plan/apply.
+      outputStyle: "buffer"
+
+  lint:
+    command: "noop"
+    deps:
+      - "~:lint-cloud-init"
+    options:
+      runInCI: true
+
+  plan:
+    command: "bash"
+    args:
+      - "$workspaceRoot/.moon/scripts/cloud-init-apply.sh"
+      - "plan"
+    toolchains: ["system"]
+    deps:
+      - "~:verify"
+    options:
+      cache: false
+      runInCI: false
+
+  # Arguments after `--` are passed on: moon run <project>:apply -- --now
+  apply:
+    command: "bash"
+    args:
+      - "$workspaceRoot/.moon/scripts/cloud-init-apply.sh"
+      - "apply"
+    toolchains: ["system"]
+    deps:
+      - "~:verify"
+    options:
+      cache: false
+      runInCI: false
+      # sudo or su on the host asks for a password on this terminal.
+      interactive: true

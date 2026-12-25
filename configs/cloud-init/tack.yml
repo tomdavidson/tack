@@ -1,0 +1,62 @@
+# configs/cloud-init/tack.yml
+# Hosts configured through cloud-init: lint, plan and apply for config-only
+# host projects that keep a NoCloud seed in the repository (ADR-0010).
+#
+# Consumer usage in tackrc.yml:
+#
+#   pkgs:
+#     - configs/common
+#     - configs/devenv
+#     - .moon
+#     - configs/cloud-init
+#
+# Each host project opts in from its moon.yml:
+#
+#   layer: "configuration"
+#   tags: ["cloud-init"]
+#   env:
+#     CLOUD_INIT_HOST: "tom@ox"
+#
+# and keeps its files in <project>/cloud-init:
+#
+#   user-data, meta-data, vendor-data, network-config   NoCloud seed
+#   cloud.cfg.d/*.cfg                                   /etc/cloud/cloud.cfg.d
+#
+# meta-data must not set instance-id; apply generates it from a hash of the
+# files, so an edit is applied again and an unchanged tree is not.
+#
+# Host requirement: ssh on the workstation (rsync is used when the host has
+# it, tar otherwise). The host needs a Debian-family system for the first
+# apply to install cloud-init and sudo by itself; other hosts must already
+# have cloud-init. A non-root login needs sudo or su on the host.
+#
+# Config project tasks (cloud-init-config.yml):
+#
+#   moon run <project>:plan             what apply would change; writes nothing
+#   moon run <project>:apply            copy and install; cloud-init acts at
+#                                       the next boot
+#   moon run <project>:apply -- --now   same, and run the cloud-init stages now
+#
+# cloud-init never removes what an earlier run created, and there is no
+# rollback. The schema check runs on the host before any file is replaced.
+#
+# MOON TASKS AND SCRIPTS (ADR-0010)
+# ---------------------------------
+# .moon/tasks/cloud-init-config.yml   -> .moon/tasks/cloud-init-config.yml   (tack-owned; cloud-init + configuration)
+# .moon/scripts/cloud-init-apply.sh   -> .moon/scripts/cloud-init-apply.sh   (linked; lint, plan and apply, run on the workstation)
+# .moon/scripts/cloud-init-install.sh -> .moon/scripts/cloud-init-install.sh (linked; copied to the host by apply and run there as root)
+
+files:
+  .moon/tasks/cloud-init-config.yml:
+    target: .moon/tasks/cloud-init-config.yml
+  .moon/scripts/cloud-init-apply.sh:
+    target: .moon/scripts/cloud-init-apply.sh
+  .moon/scripts/cloud-init-install.sh:
+    target: .moon/scripts/cloud-init-install.sh
+
+# moon's InheritedTasksManager lstat-walks .moon/tasks and skips symlinks,
+# so task files must be real files (see .moon/tack.yml). Scripts are linked,
+# the same way the .moon package delivers lint-sh.sh. First match wins.
+mode:
+  - link: ".moon/scripts/**"
+  - copy: ".moon/**"
